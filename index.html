@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>타종기</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#333;font-family:-apple-system,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:#000}
+  #start button{font-size:22px;padding:18px 40px;border-radius:14px;border:1px solid #444;background:#111;color:#aaa}
+  #start a{color:#555;font-size:15px}
+  #wrap{position:fixed;left:10%;top:30%;transition:none;display:none}
+  #clock{font-size:44px;font-variant-numeric:tabular-nums;color:#2a2a2a}
+  #next{font-size:15px;color:#222;margin-top:6px}
+  body.show #clock{color:#777}body.show #next{color:#555}
+  #menu{position:fixed;bottom:40px;left:0;right:0;text-align:center;display:none}
+  body.show #menu{display:block}
+  #menu a{color:#888;font-size:18px;margin:0 18px;text-decoration:none}
+</style>
+</head>
+<body>
+<div id="start">
+  <button id="btn">▶ 타종 시작</button>
+  <a href="settings.html">⚙ 설정</a>
+  <div style="color:#444;font-size:13px;text-align:center;line-height:1.6">시작 버튼을 눌러야 소리가 활성화돼요<br>무음 스위치 OFF · 자동 잠금 '안 함' · 충전 연결</div>
+</div>
+<div id="wrap"><div id="clock"></div><div id="next"></div></div>
+<div id="menu"><a href="settings.html">⚙ 설정</a><a href="#" id="stop">■ 종료</a></div>
+
+<script>
+const KEY='bell_cfg_v1';
+const DEF={vol:0.8,pip:{on:false,interval:60},events:[]};
+const load=()=>{try{return Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){return DEF}};
+let cfg=load(),ctx=null,wake=null,fired={},timer=null;
+
+/* ---------- 벨 정의: [주파수, 시작(초), 길이(초), 음량] ---------- */
+const N={C4:261.6,D4:293.7,E4:329.6,F4:349.2,G4:392,A4:440,C5:523.3,E5:659.3,G5:784,A5:880,B5:987.8,C6:1046.5};
+const dd=(t=0)=>[[N.A5,t,1.0,1],[N.E5,t+0.7,1.6,1]];
+const BELLS={
+  chime:{name:'학교종 차임',seq:[[N.G4,0,1.2,1],[N.E4,0.7,1.2,1],[N.F4,1.4,1.2,1],[N.C4,2.1,2.2,1]]},
+  dingdong:{name:'딩동',seq:dd()},
+  prelim:{name:'예비령(3회)',seq:[...dd(0),...dd(3),...dd(6)]},
+  main:{name:'본령(2회)',seq:[...dd(0),...dd(3.2)]},
+  end:{name:'종료령',seq:[[N.C6,0,0.5,1],[N.C6,0.7,0.5,1],[N.C6,1.4,0.5,1],[N.A5,2.2,2.2,1]]},
+  beep:{name:'단음',seq:[[1000,0,0.4,0.8]]},
+  pip:{name:'시보',seq:[[1000,0,0.12,0.8],[1000,1,0.12,0.8],[1000,2,0.12,0.8],[1000,3,0.8,0.9]]}
+};
+function tone(f,t0,d,v,vol){
+  const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain();
+  o.type='sine';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2.01;
+  const g2=ctx.createGain();g2.gain.value=0.25;
+  o.connect(g);o2.connect(g2);g2.connect(g);g.connect(ctx.destination);
+  const t=ctx.currentTime+t0,a=0.4*v*vol;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(a,t+0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.start(t);o2.start(t);o.stop(t+d+0.05);o2.stop(t+d+0.05);
+}
+function play(key,delay=0){
+  if(!ctx)return;const b=BELLS[key];if(!b)return;
+  b.seq.forEach(([f,s,d,v])=>tone(f,s+delay,d,v,cfg.vol));
+}
+
+/* ---------- 시작 / 종료 ---------- */
+document.getElementById('btn').onclick=async()=>{
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  await ctx.resume();
+  tone(20,0,0.05,0.001,1);
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  document.getElementById('start').style.display='none';
+  document.getElementById('wrap').style.display='block';
+  cfg=load();fired={};moveBox();tick();
+  timer=setInterval(tick,250);
+};
+document.getElementById('stop').onclick=e=>{e.preventDefault();location.reload()};
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState==='visible'&&ctx){
+    ctx.resume();try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  }
+});
+
+/* ---------- 표시(번인 방지: 1분마다 이동) ---------- */
+const wrap=document.getElementById('wrap');
+function moveBox(){
+  wrap.style.left=(5+Math.random()*30)+'%';
+  wrap.style.top=(10+Math.random()*60)+'%';
+}
+let hideT;
+document.body.addEventListener('click',()=>{
+  document.body.classList.add('show');clearTimeout(hideT);
+  hideT=setTimeout(()=>document.body.classList.remove('show'),5000);
+});
+const p2=n=>String(n).padStart(2,'0');
+const toSec=s=>{const [h,m,x]=s.split(':').map(Number);return h*3600+m*60+(x||0)};
+
+/* ---------- 메인 루프 ---------- */
+let lastMin=-1;
+function tick(){
+  const d=new Date(),now=d.getHours()*3600+d.getMinutes()*60+d.getSeconds();
+  const day=d.toDateString();
+  if(d.getMinutes()!==lastMin){lastMin=d.getMinutes();moveBox();cfg=load()}
+  document.getElementById('clock').textContent=`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+
+  let nxt=null;
+  for(const e of cfg.events){
+    if(!e.on)continue;
+    const s=toSec(e.time),k=day+e.id;
+    if(now>=s&&now<s+3&&!fired[k]){fired[k]=1;play(e.bell)}
+    if(s>now&&(!nxt||s<toSec(nxt.time)))nxt=e;
+  }
+  if(cfg.pip&&cfg.pip.on&&cfg.pip.interval>0){
+    const nextMin=(d.getMinutes()+1)%60,iv=cfg.pip.interval;
+    const total=d.getHours()*60+d.getMinutes()+1;
+    if(d.getSeconds()===57&&total%iv===0){
+      const k=day+'pip'+total;
+      if(!fired[k]){fired[k]=1;play('pip')}
+    }
+  }
+  document.getElementById('next').textContent=nxt?`다음 ${nxt.time} ${nxt.label||''}`:'예정된 종 없음';
+}
+</script>
+</body>
+</html>
