@@ -11,7 +11,7 @@
   #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:#000}
   #start button{font-size:22px;padding:18px 40px;border-radius:14px;border:1px solid #444;background:#111;color:#aaa}
   #start a{color:#555;font-size:15px}
-  #wrap{position:fixed;left:10%;top:30%;transition:none;display:none}
+  #wrap{position:fixed;left:10%;top:30%;display:none}
   #clock{font-size:44px;font-variant-numeric:tabular-nums;color:#2a2a2a}
   #next{font-size:15px;color:#222;margin-top:6px}
   body.show #clock{color:#777}body.show #next{color:#555}
@@ -35,30 +35,31 @@ const DEF={vol:0.8,pip:{on:false,interval:60},events:[]};
 const load=()=>{try{return Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){return DEF}};
 let cfg=load(),ctx=null,wake=null,fired={},timer=null;
 
-/* ---------- 벨 정의: [주파수, 시작(초), 길이(초), 음량] ---------- */
 const N={C4:261.6,D4:293.7,E4:329.6,F4:349.2,G4:392,A4:440,C5:523.3,E5:659.3,G5:784,A5:880,B5:987.8,C6:1046.5};
 const dd=(t=0)=>[[N.A5,t,1.0,1],[N.E5,t+0.7,1.6,1]];
 const BELLS={
-  chime:{name:'학교종 차임',seq:[[N.G4,0,1.2,1],[N.E4,0.7,1.2,1],[N.F4,1.4,1.2,1],[N.C4,2.1,2.2,1]]},
-  dingdong:{name:'딩동',seq:dd()},
-  prelim:{name:'예비령(3회)',seq:[...dd(0),...dd(3),...dd(6)]},
-  main:{name:'본령(2회)',seq:[...dd(0),...dd(3.2)]},
-  end:{name:'종료령',seq:[[N.C6,0,0.5,1],[N.C6,0.7,0.5,1],[N.C6,1.4,0.5,1],[N.A5,2.2,2.2,1]]},
-  beep:{name:'단음',seq:[[1000,0,0.4,0.8]]},
-  pip:{name:'시보',seq:[[1000,0,0.12,0.8],[1000,1,0.12,0.8],[1000,2,0.12,0.8],[1000,3,0.8,0.9]]},
-  chimes4:{name:'chimes4.mp3',file:'chimes4.mp3'},
-  chimes5:{name:'chimes5.mp3',file:'chimes5.mp3'}
+  chime:{seq:[[N.G4,0,1.2,1],[N.E4,0.7,1.2,1],[N.F4,1.4,1.2,1],[N.C4,2.1,2.2,1]]},
+  dingdong:{seq:dd()},
+  prelim:{seq:[...dd(0),...dd(3),...dd(6)]},
+  main:{seq:[...dd(0),...dd(3.2)]},
+  end:{seq:[[N.C6,0,0.5,1],[N.C6,0.7,0.5,1],[N.C6,1.4,0.5,1],[N.A5,2.2,2.2,1]]},
+  beep:{seq:[[1000,0,0.4,0.8]]},
+  pip:{seq:[[1000,0,0.12,0.8],[1000,1,0.12,0.8],[1000,2,0.12,0.8],[1000,3,0.8,0.9]]},
+  chimes4:{file:'chimes4.mp3'},
+  chimes5:{file:'chimes5.mp3'}
 };
+
 function tone(f,t0,d,v,vol){
-  const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain();
+  const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),g2=ctx.createGain();
   o.type='sine';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2.01;
-  const g2=ctx.createGain();g2.gain.value=0.25;
+  g2.gain.value=0.25;
   o.connect(g);o2.connect(g2);g2.connect(g);g.connect(ctx.destination);
   const t=ctx.currentTime+t0,a=0.4*v*vol;
   g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(a,t+0.015);
   g.gain.exponentialRampToValueAtTime(0.0001,t+d);
   o.start(t);o2.start(t);o.stop(t+d+0.05);o2.stop(t+d+0.05);
 }
+
 const buffers={};
 async function loadFiles(){
   for(const [k,b] of Object.entries(BELLS)){
@@ -82,7 +83,6 @@ function play(key,delay=0){
   b.seq.forEach(([f,s,d,v])=>tone(f,s+delay,d,v,cfg.vol));
 }
 
-/* ---------- 시작 / 종료 ---------- */
 document.getElementById('btn').onclick=async()=>{
   ctx=new (window.AudioContext||window.webkitAudioContext)();
   await ctx.resume();
@@ -101,7 +101,6 @@ document.addEventListener('visibilitychange',async()=>{
   }
 });
 
-/* ---------- 표시(번인 방지: 1분마다 이동) ---------- */
 const wrap=document.getElementById('wrap');
 function moveBox(){
   wrap.style.left=(5+Math.random()*30)+'%';
@@ -115,30 +114,30 @@ document.body.addEventListener('click',()=>{
 const p2=n=>String(n).padStart(2,'0');
 const toSec=s=>{const [h,m,x]=s.split(':').map(Number);return h*3600+m*60+(x||0)};
 
-/* ---------- 메인 루프 ---------- */
 let lastMin=-1;
 function tick(){
   const d=new Date(),now=d.getHours()*3600+d.getMinutes()*60+d.getSeconds();
-  const day=d.toDateString();
+  const day=d.toDateString(),wd=d.getDay();
   if(d.getMinutes()!==lastMin){lastMin=d.getMinutes();moveBox();cfg=load()}
   document.getElementById('clock').textContent=`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 
   let nxt=null;
   for(const e of cfg.events){
     if(!e.on)continue;
+    const days=e.days||[0,1,2,3,4,5,6];
+    if(!days.includes(wd))continue;
     const s=toSec(e.time),k=day+e.id;
     if(now>=s&&now<s+3&&!fired[k]){fired[k]=1;play(e.bell)}
     if(s>now&&(!nxt||s<toSec(nxt.time)))nxt=e;
   }
   if(cfg.pip&&cfg.pip.on&&cfg.pip.interval>0){
-    const nextMin=(d.getMinutes()+1)%60,iv=cfg.pip.interval;
     const total=d.getHours()*60+d.getMinutes()+1;
-    if(d.getSeconds()===57&&total%iv===0){
+    if(d.getSeconds()===57&&total%cfg.pip.interval===0){
       const k=day+'pip'+total;
       if(!fired[k]){fired[k]=1;play('pip')}
     }
   }
-  document.getElementById('next').textContent=nxt?`다음 ${nxt.time} ${nxt.label||''}`:'예정된 종 없음';
+  document.getElementById('next').textContent=nxt?`다음 ${nxt.time} ${nxt.label||''}`:'오늘 예정된 종 없음';
 }
 </script>
 </body>
