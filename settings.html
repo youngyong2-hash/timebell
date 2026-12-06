@@ -54,7 +54,9 @@
 
 <script>
 const KEY='bell_cfg_v1';
-const BELLS={chime:'학교종 차임',dingdong:'딩동',prelim:'예비령(3회)',main:'본령(2회)',end:'종료령',beep:'단음',pip:'시보'};
+const BELLS={chime:'학교종 차임',dingdong:'딩동',prelim:'예비령(3회)',main:'본령(2회)',end:'종료령',beep:'단음',pip:'시보',chimes4:'chimes4.mp3',chimes5:'chimes5.mp3'};
+const FILES={chimes4:'chimes4.mp3',chimes5:'chimes5.mp3'};
+const bufs={};
 const SEQ={
  chime:[[392,0,1.2],[329.6,.7,1.2],[349.2,1.4,1.2],[261.6,2.1,2.2]],
  dingdong:[[880,0,1],[659.3,.7,1.6]],
@@ -65,9 +67,18 @@ const SEQ={
  pip:[[1000,0,.12],[1000,1,.12],[1000,2,.12],[1000,3,.8]]
 };
 let ctx;
-function test(k){
-  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+async function test(k){
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+  await ctx.resume();
   const vol=+document.getElementById('vol').value;
+  if(FILES[k]){
+    try{
+      if(!bufs[k]){const r=await fetch(FILES[k]);bufs[k]=await ctx.decodeAudioData(await r.arrayBuffer())}
+      const s=ctx.createBufferSource(),g=ctx.createGain();
+      s.buffer=bufs[k];g.gain.value=vol;s.connect(g);g.connect(ctx.destination);s.start();
+    }catch(e){alert(FILES[k]+' 로드 실패: 파일 이름과 위치를 확인하세요')}
+    return;
+  }
   SEQ[k].forEach(([f,s,d])=>{
     const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),g2=ctx.createGain();
     o.frequency.value=f;o2.frequency.value=f*2.01;g2.gain.value=.25;
