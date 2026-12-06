@@ -8,13 +8,19 @@
   body{font-family:-apple-system,sans-serif;margin:0;padding:16px;background:#f4f4f6;color:#222}
   h1{font-size:20px}h2{font-size:16px;margin:22px 0 8px}
   .card{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
-  .row{display:grid;grid-template-columns:auto 110px 1fr 110px auto auto;gap:6px;align-items:center;margin-bottom:8px}
   input,select,button,textarea{font-size:15px;padding:7px;border:1px solid #ccc;border-radius:8px;background:#fff;box-sizing:border-box;max-width:100%}
   button{background:#eef;cursor:pointer}button.pri{background:#2563eb;color:#fff;border:0}
   button.del{background:#fee}
   .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   small{color:#777}
-  @media(max-width:600px){.row{grid-template-columns:auto 1fr 1fr;} .row .lbl{grid-column:1/-1}}
+  .row{border-bottom:1px solid #eee;padding:8px 0;margin-bottom:6px}
+  .line{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .line .lbl{flex:1;min-width:120px}
+  .days{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+  .days button{padding:6px 10px;background:#eee;color:#666;border:1px solid #ccc}
+  .days button.on{background:#2563eb;color:#fff;border-color:#2563eb}
+  .days button.sat.on{background:#0891b2;border-color:#0891b2}
+  .days button.sun.on{background:#dc2626;border-color:#dc2626}
 </style>
 </head>
 <body>
@@ -38,7 +44,7 @@
     <button id="pClass">수업 50분 불러오기</button>
     <button id="clear">전체 삭제</button>
   </div>
-  <small>시간은 24시간제(시:분:초)예요. 프리셋은 현재 목록을 덮어써요.</small>
+  <small>시간은 24시간제(시:분:초)예요. 프리셋은 현재 목록을 덮어써요. 요일 버튼은 여러 개를 동시에 켤 수 있어요.</small>
 </div>
 
 <h2>벨 미리듣기</h2>
@@ -94,7 +100,8 @@ try{cfg=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 cfg=cfg||{vol:.8,pip:{on:false,interval:60},events:[]};
 
 const uid=()=>Math.random().toString(36).slice(2,9);
-const ev=(time,bell,label)=>({id:uid(),time,bell,label,on:true});
+const ALL=[0,1,2,3,4,5,6],WEEK=[1,2,3,4,5];
+const ev=(time,bell,label,days=ALL)=>({id:uid(),time,bell,label,on:true,days:[...days]});
 
 const SUNEUNG=()=>[
  ev('08:10:00','prelim','1교시 입실 완료 예비령'),
@@ -119,34 +126,48 @@ const SUNEUNG=()=>[
 ];
 const CLASS50=()=>{
  const s=[['09:00','09:50'],['10:00','10:50'],['11:00','11:50'],['12:00','12:50'],['13:40','14:30'],['14:40','15:30'],['15:40','16:30']];
- const a=[];s.forEach(([b,e],i)=>{a.push(ev(b+':00','chime',`${i+1}교시 시작`));a.push(ev(e+':00','chime',`${i+1}교시 종료`))});return a;
+ const a=[];s.forEach(([b,e],i)=>{a.push(ev(b+':00','chime',`${i+1}교시 시작`,WEEK));a.push(ev(e+':00','chime',`${i+1}교시 종료`,WEEK))});return a;
 };
 
+const DN=['일','월','화','수','목','금','토'],ORDER=[1,2,3,4,5,6,0];
 function render(){
   $('vol').value=cfg.vol;$('pipOn').checked=cfg.pip.on;$('pipIv').value=cfg.pip.interval;
   cfg.events.sort((a,b)=>a.time.localeCompare(b.time));
   const L=$('list');L.innerHTML='';
   cfg.events.forEach(e=>{
+    if(!e.days)e.days=[...ALL];
     const r=document.createElement('div');r.className='row';
-    r.innerHTML=`<input type="checkbox" ${e.on?'checked':''}>
+    r.innerHTML=`<div class="line">
+      <input type="checkbox" ${e.on?'checked':''}>
       <input type="time" step="1" value="${e.time}">
       <input type="text" class="lbl" placeholder="이름" value="${e.label||''}">
       <select>${Object.entries(BELLS).map(([k,v])=>`<option value="${k}" ${k===e.bell?'selected':''}>${v}</option>`).join('')}</select>
-      <button>▶</button><button class="del">✕</button>`;
-    const [c,t,l,s,p,d]=r.children;
+      <button>▶</button><button class="del">✕</button></div>
+      <div class="days"></div>`;
+    const [c,t,l,s,p,d]=r.querySelector('.line').children;
     c.onchange=()=>e.on=c.checked;
     t.onchange=()=>{e.time=t.value.length===5?t.value+':00':t.value};
     l.oninput=()=>e.label=l.value;
     s.onchange=()=>e.bell=s.value;
     p.onclick=()=>test(e.bell);
     d.onclick=()=>{cfg.events=cfg.events.filter(x=>x!==e);render()};
+    const D=r.querySelector('.days');
+    const mk=(txt,cls,fn)=>{const b=document.createElement('button');b.textContent=txt;b.className=cls;fn(b);D.appendChild(b)};
+    const paint=()=>[...D.querySelectorAll('button[data-d]')].forEach(b=>b.classList.toggle('on',e.days.includes(+b.dataset.d)));
+    ORDER.forEach(n=>mk(DN[n],n===6?'sat':n===0?'sun':'',b=>{
+      b.dataset.d=n;
+      b.onclick=()=>{e.days=e.days.includes(n)?e.days.filter(x=>x!==n):[...e.days,n];paint()};
+    }));
+    mk('평일','',b=>b.onclick=()=>{e.days=[...WEEK];paint()});
+    mk('매일','',b=>b.onclick=()=>{e.days=[...ALL];paint()});
+    paint();
     L.appendChild(r);
   });
 }
 function collect(){cfg.vol=+$('vol').value;cfg.pip={on:$('pipOn').checked,interval:+$('pipIv').value}}
 $('add').onclick=()=>{collect();cfg.events.push(ev('09:00:00','dingdong',''));render()};
 $('pSuneung').onclick=()=>{if(confirm('현재 목록을 수능식으로 바꿀까요?')){collect();cfg.events=SUNEUNG();render()}};
-$('pClass').onclick=()=>{if(confirm('현재 목록을 수업 50분으로 바꿀까요?')){collect();cfg.events=CLASS50();render()}};
+$('pClass').onclick=()=>{if(confirm('현재 목록을 수업 50분(평일)으로 바꿀까요?')){collect();cfg.events=CLASS50();render()}};
 $('clear').onclick=()=>{if(confirm('전체 삭제할까요?')){cfg.events=[];render()}};
 $('save').onclick=()=>{collect();localStorage.setItem(KEY,JSON.stringify(cfg));$('msg').textContent='저장됨 '+new Date().toLocaleTimeString()};
 $('exp').onclick=()=>{collect();$('json').value=JSON.stringify(cfg)};
