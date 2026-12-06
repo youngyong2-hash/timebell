@@ -45,7 +45,9 @@ const BELLS={
   main:{name:'본령(2회)',seq:[...dd(0),...dd(3.2)]},
   end:{name:'종료령',seq:[[N.C6,0,0.5,1],[N.C6,0.7,0.5,1],[N.C6,1.4,0.5,1],[N.A5,2.2,2.2,1]]},
   beep:{name:'단음',seq:[[1000,0,0.4,0.8]]},
-  pip:{name:'시보',seq:[[1000,0,0.12,0.8],[1000,1,0.12,0.8],[1000,2,0.12,0.8],[1000,3,0.8,0.9]]}
+  pip:{name:'시보',seq:[[1000,0,0.12,0.8],[1000,1,0.12,0.8],[1000,2,0.12,0.8],[1000,3,0.8,0.9]]},
+  chimes4:{name:'chimes4.mp3',file:'chimes4.mp3'},
+  chimes5:{name:'chimes5.mp3',file:'chimes5.mp3'}
 };
 function tone(f,t0,d,v,vol){
   const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain();
@@ -57,8 +59,26 @@ function tone(f,t0,d,v,vol){
   g.gain.exponentialRampToValueAtTime(0.0001,t+d);
   o.start(t);o2.start(t);o.stop(t+d+0.05);o2.stop(t+d+0.05);
 }
+const buffers={};
+async function loadFiles(){
+  for(const [k,b] of Object.entries(BELLS)){
+    if(!b.file||buffers[k])continue;
+    try{
+      const res=await fetch(b.file);
+      buffers[k]=await ctx.decodeAudioData(await res.arrayBuffer());
+    }catch(e){console.warn('mp3 로드 실패',b.file,e)}
+  }
+}
 function play(key,delay=0){
   if(!ctx)return;const b=BELLS[key];if(!b)return;
+  if(b.file){
+    const buf=buffers[key];if(!buf)return;
+    const src=ctx.createBufferSource(),g=ctx.createGain();
+    src.buffer=buf;g.gain.value=cfg.vol;
+    src.connect(g);g.connect(ctx.destination);
+    src.start(ctx.currentTime+delay);
+    return;
+  }
   b.seq.forEach(([f,s,d,v])=>tone(f,s+delay,d,v,cfg.vol));
 }
 
@@ -67,6 +87,7 @@ document.getElementById('btn').onclick=async()=>{
   ctx=new (window.AudioContext||window.webkitAudioContext)();
   await ctx.resume();
   tone(20,0,0.05,0.001,1);
+  await loadFiles();
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   document.getElementById('start').style.display='none';
   document.getElementById('wrap').style.display='block';
