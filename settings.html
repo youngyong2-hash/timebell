@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>타종기 설정</title>
+<style>
+  body{font-family:-apple-system,sans-serif;margin:0;padding:16px;background:#f4f4f6;color:#222}
+  h1{font-size:20px}h2{font-size:16px;margin:22px 0 8px}
+  .card{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+  .row{display:grid;grid-template-columns:auto 110px 1fr 110px auto auto;gap:6px;align-items:center;margin-bottom:8px}
+  input,select,button,textarea{font-size:15px;padding:7px;border:1px solid #ccc;border-radius:8px;background:#fff;box-sizing:border-box;max-width:100%}
+  button{background:#eef;cursor:pointer}button.pri{background:#2563eb;color:#fff;border:0}
+  button.del{background:#fee}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  small{color:#777}
+  @media(max-width:600px){.row{grid-template-columns:auto 1fr 1fr;} .row .lbl{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<h1>⚙ 타종기 설정</h1>
+<a href="index.html">← 타종 화면으로</a>
+
+<h2>기본</h2>
+<div class="card">
+  볼륨 <input type="range" id="vol" min="0.1" max="1" step="0.05" style="width:160px">
+  <div style="margin-top:10px"><label><input type="checkbox" id="pipOn"> 시보 사용</label>
+  <select id="pipIv"><option value="60">1시간마다 (정각)</option><option value="30">30분마다</option><option value="15">15분마다</option><option value="10">10분마다</option><option value="5">5분마다</option></select>
+  <br><small>정각 3초 전부터 '삑-삑-삑-' 후 정각에 긴 소리가 나요.</small></div>
+</div>
+
+<h2>타종 일정</h2>
+<div class="card">
+  <div id="list"></div>
+  <div class="bar">
+    <button id="add">+ 추가</button>
+    <button id="pSuneung">수능식 불러오기</button>
+    <button id="pClass">수업 50분 불러오기</button>
+    <button id="clear">전체 삭제</button>
+  </div>
+  <small>시간은 24시간제(시:분:초)예요. 프리셋은 현재 목록을 덮어써요.</small>
+</div>
+
+<h2>벨 미리듣기</h2>
+<div class="card"><div class="bar" id="tests"></div></div>
+
+<div class="bar"><button class="pri" id="save">저장</button><span id="msg"></span></div>
+
+<h2>백업 / 복원</h2>
+<div class="card">
+  <textarea id="json" rows="5" style="width:100%"></textarea>
+  <div class="bar"><button id="exp">현재 설정 내보내기</button><button id="imp">붙여넣은 JSON 적용</button></div>
+</div>
+
+<script>
+const KEY='bell_cfg_v1';
+const BELLS={chime:'학교종 차임',dingdong:'딩동',prelim:'예비령(3회)',main:'본령(2회)',end:'종료령',beep:'단음',pip:'시보'};
+const SEQ={
+ chime:[[392,0,1.2],[329.6,.7,1.2],[349.2,1.4,1.2],[261.6,2.1,2.2]],
+ dingdong:[[880,0,1],[659.3,.7,1.6]],
+ prelim:[[880,0,1],[659.3,.7,1.6],[880,3,1],[659.3,3.7,1.6],[880,6,1],[659.3,6.7,1.6]],
+ main:[[880,0,1],[659.3,.7,1.6],[880,3.2,1],[659.3,3.9,1.6]],
+ end:[[1046.5,0,.5],[1046.5,.7,.5],[1046.5,1.4,.5],[880,2.2,2.2]],
+ beep:[[1000,0,.4]],
+ pip:[[1000,0,.12],[1000,1,.12],[1000,2,.12],[1000,3,.8]]
+};
+let ctx;
+function test(k){
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+  const vol=+document.getElementById('vol').value;
+  SEQ[k].forEach(([f,s,d])=>{
+    const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),g2=ctx.createGain();
+    o.frequency.value=f;o2.frequency.value=f*2.01;g2.gain.value=.25;
+    o.connect(g);o2.connect(g2);g2.connect(g);g.connect(ctx.destination);
+    const t=ctx.currentTime+s,a=.4*vol;
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(a,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o.start(t);o2.start(t);o.stop(t+d+.05);o2.stop(t+d+.05);
+  });
+}
+const $=id=>document.getElementById(id);
+let cfg;
+try{cfg=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+cfg=cfg||{vol:.8,pip:{on:false,interval:60},events:[]};
+
+const uid=()=>Math.random().toString(36).slice(2,9);
+const ev=(time,bell,label)=>({id:uid(),time,bell,label,on:true});
+
+const SUNEUNG=()=>[
+ ev('08:10:00','prelim','1교시 입실 완료 예비령'),
+ ev('08:30:00','prelim','1교시 준비령'),
+ ev('08:40:00','main','1교시 국어 시작'),
+ ev('09:50:00','dingdong','1교시 종료 10분 전'),
+ ev('10:00:00','end','1교시 종료'),
+ ev('10:05:00','prelim','2교시 입실'),
+ ev('10:25:00','prelim','2교시 준비령'),
+ ev('10:30:00','main','2교시 수학 시작'),
+ ev('11:55:00','dingdong','2교시 종료 15분 전'),
+ ev('12:10:00','end','2교시 종료'),
+ ev('13:00:00','prelim','3교시 입실'),
+ ev('13:05:00','prelim','3교시 준비령'),
+ ev('13:10:00','main','3교시 영어 시작'),
+ ev('14:10:00','dingdong','3교시 종료 10분 전'),
+ ev('14:20:00','end','3교시 종료'),
+ ev('14:25:00','prelim','4교시 입실'),
+ ev('14:35:00','prelim','4교시 준비령'),
+ ev('14:50:00','main','4교시 시작'),
+ ev('16:20:00','end','4교시 종료(예시)')
+];
+const CLASS50=()=>{
+ const s=[['09:00','09:50'],['10:00','10:50'],['11:00','11:50'],['12:00','12:50'],['13:40','14:30'],['14:40','15:30'],['15:40','16:30']];
+ const a=[];s.forEach(([b,e],i)=>{a.push(ev(b+':00','chime',`${i+1}교시 시작`));a.push(ev(e+':00','chime',`${i+1}교시 종료`))});return a;
+};
+
+function render(){
+  $('vol').value=cfg.vol;$('pipOn').checked=cfg.pip.on;$('pipIv').value=cfg.pip.interval;
+  cfg.events.sort((a,b)=>a.time.localeCompare(b.time));
+  const L=$('list');L.innerHTML='';
+  cfg.events.forEach(e=>{
+    const r=document.createElement('div');r.className='row';
+    r.innerHTML=`<input type="checkbox" ${e.on?'checked':''}>
+      <input type="time" step="1" value="${e.time}">
+      <input type="text" class="lbl" placeholder="이름" value="${e.label||''}">
+      <select>${Object.entries(BELLS).map(([k,v])=>`<option value="${k}" ${k===e.bell?'selected':''}>${v}</option>`).join('')}</select>
+      <button>▶</button><button class="del">✕</button>`;
+    const [c,t,l,s,p,d]=r.children;
+    c.onchange=()=>e.on=c.checked;
+    t.onchange=()=>{e.time=t.value.length===5?t.value+':00':t.value};
+    l.oninput=()=>e.label=l.value;
+    s.onchange=()=>e.bell=s.value;
+    p.onclick=()=>test(e.bell);
+    d.onclick=()=>{cfg.events=cfg.events.filter(x=>x!==e);render()};
+    L.appendChild(r);
+  });
+}
+function collect(){cfg.vol=+$('vol').value;cfg.pip={on:$('pipOn').checked,interval:+$('pipIv').value}}
+$('add').onclick=()=>{collect();cfg.events.push(ev('09:00:00','dingdong',''));render()};
+$('pSuneung').onclick=()=>{if(confirm('현재 목록을 수능식으로 바꿀까요?')){collect();cfg.events=SUNEUNG();render()}};
+$('pClass').onclick=()=>{if(confirm('현재 목록을 수업 50분으로 바꿀까요?')){collect();cfg.events=CLASS50();render()}};
+$('clear').onclick=()=>{if(confirm('전체 삭제할까요?')){cfg.events=[];render()}};
+$('save').onclick=()=>{collect();localStorage.setItem(KEY,JSON.stringify(cfg));$('msg').textContent='저장됨 '+new Date().toLocaleTimeString()};
+$('exp').onclick=()=>{collect();$('json').value=JSON.stringify(cfg)};
+$('imp').onclick=()=>{try{cfg=JSON.parse($('json').value);render();$('msg').textContent='적용됨(저장 버튼을 눌러야 확정)'}catch(e){alert('JSON 오류')}};
+Object.entries(BELLS).forEach(([k,v])=>{const b=document.createElement('button');b.textContent='▶ '+v;b.onclick=()=>test(k);$('tests').appendChild(b)});
+render();
+</script>
+</body>
+</html>
