@@ -3,15 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f4f6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>타종기 설정</title>
 <style>
-  body{font-family:-apple-system,sans-serif;margin:0;padding:16px;background:#f4f4f6;color:#222}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;padding:16px;background:#f4f4f6;color:#222}
   h1{font-size:20px}h2{font-size:16px;margin:22px 0 8px}
   .card{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
-  input,select,button,textarea{font-size:15px;padding:7px;border:1px solid #ccc;border-radius:8px;background:#fff;box-sizing:border-box;max-width:100%}
+  input,select,button,textarea{font-size:15px;padding:7px;border:1px solid #ccc;border-radius:8px;background:#fff;box-sizing:border-box;max-width:100%;font-family:inherit}
   button{background:#eef;cursor:pointer}button.pri{background:#2563eb;color:#fff;border:0}
   button.del{background:#fee}
-  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
   small{color:#777}
   .row{border-bottom:1px solid #eee;padding:8px 0;margin-bottom:6px}
   .line{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -21,6 +24,8 @@
   .days button.on{background:#2563eb;color:#fff;border-color:#2563eb}
   .days button.sat.on{background:#0891b2;border-color:#0891b2}
   .days button.sun.on{background:#dc2626;border-color:#dc2626}
+  #msg{color:#2563eb;font-size:14px}
+  .volLine{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -29,158 +34,329 @@
 
 <h2>기본</h2>
 <div class="card">
-  볼륨 <input type="range" id="vol" min="0.1" max="1" step="0.05" style="width:160px">
-  <div style="margin-top:10px"><label><input type="checkbox" id="pipOn"> 시보 사용</label>
-  <select id="pipIv"><option value="60">1시간마다 (정각)</option><option value="30">30분마다</option><option value="15">15분마다</option><option value="10">10분마다</option><option value="5">5분마다</option></select>
-  <br><small>정각 3초 전부터 '삑-삑-삑-' 후 정각에 긴 소리가 나요.</small></div>
+  <div class="volLine">
+    <label for="vol">볼륨</label>
+    <input type="range" id="vol" min="0.1" max="1" step="0.05" style="width:160px">
+    <span id="volText"></span>
+  </div>
+  <div style="margin-top:10px">
+    <label><input type="checkbox" id="pipOn"> 시보 사용</label>
+    <select id="pipIv" aria-label="시보 간격">
+      <option value="60">1시간마다 (정각)</option>
+      <option value="30">30분마다</option>
+      <option value="15">15분마다</option>
+      <option value="10">10분마다</option>
+      <option value="5">5분마다</option>
+    </select>
+    <br><small>정각 3초 전부터 '삑-삑-삑-' 후 정각에 긴 소리가 나요.</small>
+  </div>
 </div>
 
 <h2>타종 일정</h2>
 <div class="card">
   <div id="list"></div>
   <div class="bar">
-    <button id="add">+ 추가</button>
-    <button id="pSuneung">수능식 불러오기</button>
-    <button id="pClass">수업 50분 불러오기</button>
-    <button id="pMine">내 일정 불러오기</button>
-    <button id="clear">전체 삭제</button>
+    <button id="add" type="button">+ 추가</button>
+    <button id="pSuneung" type="button">수능식 불러오기</button>
+    <button id="pClass" type="button">수업 50분 불러오기</button>
+    <button id="pMine" type="button">내 일정 불러오기</button>
+    <button id="clear" type="button">전체 삭제</button>
   </div>
-  <small>시간은 24시간제(시:분:초)예요. 프리셋은 현재 목록을 덮어써요. 요일 버튼은 여러 개를 동시에 켤 수 있어요.</small>
+  <small>변경 내용은 자동 저장됩니다. 프리셋은 현재 목록을 덮어써요. 요일 버튼은 여러 개를 동시에 켤 수 있어요.</small>
 </div>
 
 <h2>벨 미리듣기</h2>
 <div class="card"><div class="bar" id="tests"></div></div>
 
-<div class="bar"><button class="pri" id="save">저장</button><span id="msg"></span></div>
+<div class="bar">
+  <button class="pri" id="save" type="button">지금 저장</button>
+  <span id="msg" role="status" aria-live="polite"></span>
+</div>
 
 <h2>백업 / 복원</h2>
 <div class="card">
-  <textarea id="json" rows="5" style="width:100%"></textarea>
-  <div class="bar"><button id="exp">현재 설정 내보내기</button><button id="imp">붙여넣은 JSON 적용</button></div>
+  <label for="json">설정 JSON</label>
+  <textarea id="json" rows="7" style="width:100%;margin-top:6px" spellcheck="false"></textarea>
+  <div class="bar">
+    <button id="exp" type="button">현재 설정 내보내기</button>
+    <button id="imp" type="button">붙여넣은 JSON 적용</button>
+  </div>
+  <small>형식이 잘못된 일정은 제외하고, 나머지 설정은 안전한 값으로 보정해 적용합니다.</small>
 </div>
 
+<script src="bells.js"></script>
 <script>
-const KEY='bell_cfg_v1';
-const BELLS={chime:'학교종 차임',dingdong:'딩동',prelim:'예비령(3회)',main:'본령(2회)',end:'종료령',beep:'단음',pip:'시보',chimes4:'chimes4.mp3',chimes5:'chimes5.mp3'};
-const FILES={chimes4:'chimes4.mp3',chimes5:'chimes5.mp3'};
-const bufs={};
-const SEQ={
- chime:[[392,0,1.2],[329.6,.7,1.2],[349.2,1.4,1.2],[261.6,2.1,2.2]],
- dingdong:[[880,0,1],[659.3,.7,1.6]],
- prelim:[[880,0,1],[659.3,.7,1.6],[880,3,1],[659.3,3.7,1.6],[880,6,1],[659.3,6.7,1.6]],
- main:[[880,0,1],[659.3,.7,1.6],[880,3.2,1],[659.3,3.9,1.6]],
- end:[[1046.5,0,.5],[1046.5,.7,.5],[1046.5,1.4,.5],[880,2.2,2.2]],
- beep:[[1000,0,.4]],
- pip:[[1000,0,.12],[1000,1,.12],[1000,2,.12],[1000,3,.8]]
+'use strict';
+const TB = window.TimeBell;
+const $ = (id) => document.getElementById(id);
+const player = TB.createPlayer();
+let cfg = TB.loadConfig();
+let saveTimer = null;
+
+const ALL = TB.ALL_DAYS;
+const WEEK = [1, 2, 3, 4, 5];
+const makeEvent = (time, bell, label, days = ALL) => ({
+  id: TB.uid(), time, bell, label, on: true, days: [...days]
+});
+
+const SUNEUNG = () => [
+  makeEvent('08:10:00', 'prelim', '1교시 입실 완료 예비령'),
+  makeEvent('08:30:00', 'prelim', '1교시 준비령'),
+  makeEvent('08:40:00', 'main', '1교시 국어 시작'),
+  makeEvent('09:50:00', 'dingdong', '1교시 종료 10분 전'),
+  makeEvent('10:00:00', 'end', '1교시 종료'),
+  makeEvent('10:05:00', 'prelim', '2교시 입실'),
+  makeEvent('10:25:00', 'prelim', '2교시 준비령'),
+  makeEvent('10:30:00', 'main', '2교시 수학 시작'),
+  makeEvent('11:55:00', 'dingdong', '2교시 종료 15분 전'),
+  makeEvent('12:10:00', 'end', '2교시 종료'),
+  makeEvent('13:00:00', 'prelim', '3교시 입실'),
+  makeEvent('13:05:00', 'prelim', '3교시 준비령'),
+  makeEvent('13:10:00', 'main', '3교시 영어 시작'),
+  makeEvent('14:10:00', 'dingdong', '3교시 종료 10분 전'),
+  makeEvent('14:20:00', 'end', '3교시 종료'),
+  makeEvent('14:25:00', 'prelim', '4교시 입실'),
+  makeEvent('14:35:00', 'prelim', '4교시 준비령'),
+  makeEvent('14:50:00', 'main', '4교시 시작'),
+  makeEvent('16:20:00', 'end', '4교시 종료(예시)')
+];
+
+const CLASS50 = () => {
+  const periods = [
+    ['09:00', '09:50'], ['10:00', '10:50'], ['11:00', '11:50'],
+    ['12:00', '12:50'], ['13:40', '14:30'], ['14:40', '15:30'], ['15:40', '16:30']
+  ];
+  const events = [];
+  periods.forEach(([begin, end], i) => {
+    events.push(makeEvent(`${begin}:00`, 'chime', `${i + 1}교시 시작`, WEEK));
+    events.push(makeEvent(`${end}:00`, 'chime', `${i + 1}교시 종료`, WEEK));
+  });
+  return events;
 };
-let ctx;
-async function test(k){
-  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
-  await ctx.resume();
-  const vol=+document.getElementById('vol').value;
-  if(FILES[k]){
-    try{
-      if(!bufs[k]){const r=await fetch(FILES[k]);bufs[k]=await ctx.decodeAudioData(await r.arrayBuffer())}
-      const s=ctx.createBufferSource(),g=ctx.createGain();
-      s.buffer=bufs[k];g.gain.value=vol;s.connect(g);g.connect(ctx.destination);s.start();
-    }catch(e){alert(FILES[k]+' 로드 실패: 파일 이름과 위치를 확인하세요')}
-    return;
+
+const MINE = () => [
+  makeEvent('15:30:00', 'chimes4', '정승제 강의 시작', [1, 3, 5]),
+  makeEvent('16:30:00', 'chimes4', '정승제 강의 시작', [2, 4]),
+  makeEvent('19:00:00', 'chimes4', '저녁공부시작', WEEK),
+  makeEvent('22:00:00', 'chimes5', '오늘마무리', WEEK)
+];
+
+const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+function collectBasic() {
+  cfg.vol = Number($('vol').value);
+  cfg.pip = { on: $('pipOn').checked, interval: Number($('pipIv').value) };
+  $('volText').textContent = `${Math.round(cfg.vol * 100)}%`;
+}
+
+function saveNow(message) {
+  collectBasic();
+  cfg = TB.saveConfig(cfg);
+  $('msg').textContent = message || `자동 저장됨 ${new Date().toLocaleTimeString()}`;
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  $('msg').textContent = '저장 중…';
+  saveTimer = setTimeout(() => saveNow(), 250);
+}
+
+async function testBell(key) {
+  collectBasic();
+  try {
+    const result = await player.play(key, cfg.vol);
+    if (result.usedFallback) $('msg').textContent = '차임 파일을 불러오지 못해 합성음으로 재생했습니다.';
+  } catch (e) {
+    alert(e.message || '벨을 재생하지 못했습니다.');
   }
-  SEQ[k].forEach(([f,s,d])=>{
-    const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),g2=ctx.createGain();
-    o.frequency.value=f;o2.frequency.value=f*2.01;g2.gain.value=.25;
-    o.connect(g);o2.connect(g2);g2.connect(g);g.connect(ctx.destination);
-    const t=ctx.currentTime+s,a=.4*vol;
-    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(a,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+d);
-    o.start(t);o2.start(t);o.stop(t+d+.05);o2.stop(t+d+.05);
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function render() {
+  cfg = TB.normalizeConfig(cfg);
+  $('vol').value = cfg.vol;
+  $('pipOn').checked = cfg.pip.on;
+  $('pipIv').value = String(cfg.pip.interval);
+  $('volText').textContent = `${Math.round(cfg.vol * 100)}%`;
+
+  const list = $('list');
+  list.textContent = '';
+  if (!cfg.events.length) {
+    const empty = element('p', '', '등록된 일정이 없습니다. 추가 버튼이나 프리셋을 사용해 주세요.');
+    empty.style.color = '#777';
+    list.appendChild(empty);
+  }
+
+  cfg.events.forEach((event) => {
+    const row = element('div', 'row');
+    const line = element('div', 'line');
+
+    const enabled = element('input');
+    enabled.type = 'checkbox';
+    enabled.checked = event.on;
+    enabled.setAttribute('aria-label', '일정 사용');
+    enabled.addEventListener('change', () => { event.on = enabled.checked; scheduleSave(); });
+
+    const time = element('input');
+    time.type = 'time';
+    time.step = '1';
+    time.value = event.time;
+    time.setAttribute('aria-label', '타종 시간');
+    time.addEventListener('change', () => {
+      const normalized = TB.normalizeTime(time.value);
+      if (!normalized) {
+        alert('시간을 입력해 주세요.');
+        time.value = event.time;
+        return;
+      }
+      event.time = normalized;
+      scheduleSave();
+      render();
+    });
+
+    const label = element('input', 'lbl');
+    label.type = 'text';
+    label.placeholder = '이름';
+    label.maxLength = 100;
+    label.value = event.label;
+    label.setAttribute('aria-label', '일정 이름');
+    label.addEventListener('input', () => { event.label = label.value; scheduleSave(); });
+
+    const bell = element('select');
+    bell.setAttribute('aria-label', '벨 종류');
+    Object.entries(TB.BELLS).forEach(([key, value]) => {
+      const option = element('option', '', value.label);
+      option.value = key;
+      option.selected = key === event.bell;
+      bell.appendChild(option);
+    });
+    bell.addEventListener('change', () => { event.bell = bell.value; scheduleSave(); });
+
+    const preview = element('button', '', '▶');
+    preview.type = 'button';
+    preview.title = '미리듣기';
+    preview.addEventListener('click', () => testBell(event.bell));
+
+    const duplicate = element('button', '', '복제');
+    duplicate.type = 'button';
+    duplicate.addEventListener('click', () => {
+      cfg.events.push({ ...event, id: TB.uid(), days: [...event.days] });
+      scheduleSave();
+      render();
+    });
+
+    const remove = element('button', 'del', '✕');
+    remove.type = 'button';
+    remove.title = '삭제';
+    remove.addEventListener('click', () => {
+      cfg.events = cfg.events.filter((item) => item !== event);
+      scheduleSave();
+      render();
+    });
+
+    line.append(enabled, time, label, bell, preview, duplicate, remove);
+    row.appendChild(line);
+
+    const days = element('div', 'days');
+    const dayButtons = new Map();
+    const paintDays = () => {
+      dayButtons.forEach((button, day) => button.classList.toggle('on', event.days.includes(day)));
+    };
+    DAY_ORDER.forEach((day) => {
+      const button = element('button', day === 6 ? 'sat' : day === 0 ? 'sun' : '', DAY_NAMES[day]);
+      button.type = 'button';
+      button.setAttribute('aria-label', `${DAY_NAMES[day]}요일`);
+      button.addEventListener('click', () => {
+        event.days = event.days.includes(day)
+          ? event.days.filter((item) => item !== day)
+          : [...event.days, day];
+        if (!event.days.length) event.days = [...ALL];
+        paintDays();
+        scheduleSave();
+      });
+      dayButtons.set(day, button);
+      days.appendChild(button);
+    });
+    const weekdays = element('button', '', '평일');
+    weekdays.type = 'button';
+    weekdays.addEventListener('click', () => { event.days = [...WEEK]; paintDays(); scheduleSave(); });
+    const everyday = element('button', '', '매일');
+    everyday.type = 'button';
+    everyday.addEventListener('click', () => { event.days = [...ALL]; paintDays(); scheduleSave(); });
+    days.append(weekdays, everyday);
+    paintDays();
+    row.appendChild(days);
+    list.appendChild(row);
   });
 }
-const $=id=>document.getElementById(id);
-let cfg;
-try{cfg=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-cfg=cfg||{vol:.8,pip:{on:false,interval:60},events:[]};
 
-const uid=()=>Math.random().toString(36).slice(2,9);
-const ALL=[0,1,2,3,4,5,6],WEEK=[1,2,3,4,5];
-const ev=(time,bell,label,days=ALL)=>({id:uid(),time,bell,label,on:true,days:[...days]});
+$('vol').addEventListener('input', scheduleSave);
+$('pipOn').addEventListener('change', scheduleSave);
+$('pipIv').addEventListener('change', scheduleSave);
 
-const SUNEUNG=()=>[
- ev('08:10:00','prelim','1교시 입실 완료 예비령'),
- ev('08:30:00','prelim','1교시 준비령'),
- ev('08:40:00','main','1교시 국어 시작'),
- ev('09:50:00','dingdong','1교시 종료 10분 전'),
- ev('10:00:00','end','1교시 종료'),
- ev('10:05:00','prelim','2교시 입실'),
- ev('10:25:00','prelim','2교시 준비령'),
- ev('10:30:00','main','2교시 수학 시작'),
- ev('11:55:00','dingdong','2교시 종료 15분 전'),
- ev('12:10:00','end','2교시 종료'),
- ev('13:00:00','prelim','3교시 입실'),
- ev('13:05:00','prelim','3교시 준비령'),
- ev('13:10:00','main','3교시 영어 시작'),
- ev('14:10:00','dingdong','3교시 종료 10분 전'),
- ev('14:20:00','end','3교시 종료'),
- ev('14:25:00','prelim','4교시 입실'),
- ev('14:35:00','prelim','4교시 준비령'),
- ev('14:50:00','main','4교시 시작'),
- ev('16:20:00','end','4교시 종료(예시)')
-];
-const CLASS50=()=>{
- const s=[['09:00','09:50'],['10:00','10:50'],['11:00','11:50'],['12:00','12:50'],['13:40','14:30'],['14:40','15:30'],['15:40','16:30']];
- const a=[];s.forEach(([b,e],i)=>{a.push(ev(b+':00','chime',`${i+1}교시 시작`,WEEK));a.push(ev(e+':00','chime',`${i+1}교시 종료`,WEEK))});return a;
-};
-const MINE=()=>[
- ev('15:30:00','chimes4','정승제 강의 시작',[1,3,5]),
- ev('16:30:00','chimes4','정승제 강의 시작',[2,4]),
- ev('19:00:00','chimes4','저녁공부시작',[1,2,3,4,5]),
- ev('22:00:00','chimes5','오늘마무리',[1,2,3,4,5])
-];
-const DN=['일','월','화','수','목','금','토'],ORDER=[1,2,3,4,5,6,0];
-function render(){
-  $('vol').value=cfg.vol;$('pipOn').checked=cfg.pip.on;$('pipIv').value=cfg.pip.interval;
-  cfg.events.sort((a,b)=>a.time.localeCompare(b.time));
-  const L=$('list');L.innerHTML='';
-  cfg.events.forEach(e=>{
-    if(!e.days)e.days=[...ALL];
-    const r=document.createElement('div');r.className='row';
-    r.innerHTML=`<div class="line">
-      <input type="checkbox" ${e.on?'checked':''}>
-      <input type="time" step="1" value="${e.time}">
-      <input type="text" class="lbl" placeholder="이름" value="${e.label||''}">
-      <select>${Object.entries(BELLS).map(([k,v])=>`<option value="${k}" ${k===e.bell?'selected':''}>${v}</option>`).join('')}</select>
-      <button>▶</button><button class="del">✕</button></div>
-      <div class="days"></div>`;
-    const [c,t,l,s,p,d]=r.querySelector('.line').children;
-    c.onchange=()=>e.on=c.checked;
-    t.onchange=()=>{e.time=t.value.length===5?t.value+':00':t.value};
-    l.oninput=()=>e.label=l.value;
-    s.onchange=()=>e.bell=s.value;
-    p.onclick=()=>test(e.bell);
-    d.onclick=()=>{cfg.events=cfg.events.filter(x=>x!==e);render()};
-    const D=r.querySelector('.days');
-    const mk=(txt,cls,fn)=>{const b=document.createElement('button');b.textContent=txt;b.className=cls;fn(b);D.appendChild(b)};
-    const paint=()=>[...D.querySelectorAll('button[data-d]')].forEach(b=>b.classList.toggle('on',e.days.includes(+b.dataset.d)));
-    ORDER.forEach(n=>mk(DN[n],n===6?'sat':n===0?'sun':'',b=>{
-      b.dataset.d=n;
-      b.onclick=()=>{e.days=e.days.includes(n)?e.days.filter(x=>x!==n):[...e.days,n];paint()};
-    }));
-    mk('평일','',b=>b.onclick=()=>{e.days=[...WEEK];paint()});
-    mk('매일','',b=>b.onclick=()=>{e.days=[...ALL];paint()});
-    paint();
-    L.appendChild(r);
-  });
+$('add').addEventListener('click', () => {
+  const nextHour = new Date();
+  nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0);
+  const time = `${String(nextHour.getHours()).padStart(2, '0')}:00:00`;
+  cfg.events.push(makeEvent(time, 'dingdong', ''));
+  scheduleSave();
+  render();
+});
+
+function applyPreset(events, message) {
+  if (!confirm(message)) return;
+  cfg.events = events;
+  scheduleSave();
+  render();
 }
-function collect(){cfg.vol=+$('vol').value;cfg.pip={on:$('pipOn').checked,interval:+$('pipIv').value}}
-$('add').onclick=()=>{collect();cfg.events.push(ev('09:00:00','dingdong',''));render()};
-$('pSuneung').onclick=()=>{if(confirm('현재 목록을 수능식으로 바꿀까요?')){collect();cfg.events=SUNEUNG();render()}};
-$('pClass').onclick=()=>{if(confirm('현재 목록을 수업 50분(평일)으로 바꿀까요?')){collect();cfg.events=CLASS50();render()}};
-$('pMine').onclick=()=>{if(confirm('현재 목록을 내 일정으로 바꿀까요?')){collect();cfg.events=MINE();render()}};
-$('clear').onclick=()=>{if(confirm('전체 삭제할까요?')){cfg.events=[];render()}};
-$('save').onclick=()=>{collect();localStorage.setItem(KEY,JSON.stringify(cfg));$('msg').textContent='저장됨 '+new Date().toLocaleTimeString()};
-$('exp').onclick=()=>{collect();$('json').value=JSON.stringify(cfg)};
-$('imp').onclick=()=>{try{cfg=JSON.parse($('json').value);render();$('msg').textContent='적용됨(저장 버튼을 눌러야 확정)'}catch(e){alert('JSON 오류')}};
-Object.entries(BELLS).forEach(([k,v])=>{const b=document.createElement('button');b.textContent='▶ '+v;b.onclick=()=>test(k);$('tests').appendChild(b)});
+$('pSuneung').addEventListener('click', () => applyPreset(SUNEUNG(), '현재 목록을 수능식으로 바꿀까요?'));
+$('pClass').addEventListener('click', () => applyPreset(CLASS50(), '현재 목록을 수업 50분(평일)으로 바꿀까요?'));
+$('pMine').addEventListener('click', () => applyPreset(MINE(), '현재 목록을 내 일정으로 바꿀까요?'));
+$('clear').addEventListener('click', () => {
+  if (!confirm('전체 삭제할까요?')) return;
+  cfg.events = [];
+  scheduleSave();
+  render();
+});
+
+$('save').addEventListener('click', () => saveNow(`저장됨 ${new Date().toLocaleTimeString()}`));
+$('exp').addEventListener('click', () => {
+  collectBasic();
+  cfg = TB.normalizeConfig(cfg);
+  $('json').value = JSON.stringify(cfg, null, 2);
+  $('msg').textContent = '현재 설정을 내보냈습니다.';
+});
+$('imp').addEventListener('click', () => {
+  try {
+    const parsed = JSON.parse($('json').value);
+    const before = Array.isArray(parsed && parsed.events) ? parsed.events.length : 0;
+    cfg = TB.normalizeConfig(parsed);
+    render();
+    saveNow(`적용·저장됨 · 일정 ${cfg.events.length}개${before !== cfg.events.length ? ` · 잘못된 일정 ${before - cfg.events.length}개 제외` : ''}`);
+  } catch (e) {
+    alert('JSON 형식이 올바르지 않습니다.');
+  }
+});
+
+Object.entries(TB.BELLS).forEach(([key, bell]) => {
+  const button = element('button', '', `▶ ${bell.label}`);
+  button.type = 'button';
+  button.addEventListener('click', () => testBell(key));
+  $('tests').appendChild(button);
+});
+
 render();
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 </script>
 </body>
 </html>

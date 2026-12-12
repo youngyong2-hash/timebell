@@ -1,0 +1,19 @@
+{
+  "name": "타종기",
+  "short_name": "타종기",
+  "description": "집에서 사용하는 요일별 타종 프로그램",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
