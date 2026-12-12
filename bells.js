@@ -162,6 +162,9 @@
         if (!AudioCtor) throw new Error('이 브라우저는 Web Audio를 지원하지 않습니다.');
         ctx = new AudioCtor();
       }
+      try {
+        if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      } catch (e) {}
       if (ctx.state === 'suspended') await ctx.resume();
       return ctx;
     }
@@ -190,6 +193,10 @@
       overtone.start(start);
       osc.stop(start + duration + 0.05);
       overtone.stop(start + duration + 0.05);
+      return () => {
+        try { osc.stop(); } catch (e) {}
+        try { overtone.stop(); } catch (e) {}
+      };
     }
 
     async function loadFiles() {
@@ -211,35 +218,41 @@
       return { failed: [...failed] };
     }
 
-    async function play(key, volume, delay) {
+    function schedule(key, volume, delay) {
+      if (!ctx) throw new Error('오디오가 아직 준비되지 않았습니다.');
       const bell = BELLS[key] || BELLS.dingdong;
       const vol = Number.isFinite(Number(volume)) ? Number(volume) : DEFAULT_CONFIG.vol;
-      await ensureContext();
+      const delaySeconds = Math.max(0, Number(delay) || 0);
 
-      if (bell.file) {
-        if (!buffers[key] && !failed.has(key)) await loadFiles();
-        const buffer = buffers[key];
-        if (buffer) {
-          const source = ctx.createBufferSource();
-          const gain = ctx.createGain();
-          source.buffer = buffer;
-          gain.gain.value = vol;
-          source.connect(gain);
-          gain.connect(ctx.destination);
-          source.start(ctx.currentTime + Math.max(0, delay || 0));
-          return { usedFallback: false };
-        }
-        const fallback = BELLS[bell.fallback] || BELLS.dingdong;
-        fallback.seq.forEach(([freq, start, duration, velocity]) => {
-          tone(freq, start + (delay || 0), duration, velocity, vol);
-        });
-        return { usedFallback: true };
+      if (bell.file && buffers[key]) {
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        source.buffer = buffers[key];
+        gain.gain.value = vol;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(ctx.currentTime + delaySeconds);
+        return {
+          usedFallback: false,
+          cancel: () => { try { source.stop(); } catch (e) {} }
+        };
       }
 
-      bell.seq.forEach(([freq, start, duration, velocity]) => {
-        tone(freq, start + (delay || 0), duration, velocity, vol);
-      });
-      return { usedFallback: false };
+      const sequenceBell = bell.file ? (BELLS[bell.fallback] || BELLS.dingdong) : bell;
+      const cancels = sequenceBell.seq.map(([freq, start, duration, velocity]) =>
+        tone(freq, start + delaySeconds, duration, velocity, vol)
+      );
+      return {
+        usedFallback: Boolean(bell.file),
+        cancel: () => cancels.forEach((cancel) => cancel())
+      };
+    }
+
+    async function play(key, volume, delay) {
+      await ensureContext();
+      const bell = BELLS[key] || BELLS.dingdong;
+      if (bell.file && !buffers[key] && !failed.has(key)) await loadFiles();
+      return schedule(key, volume, delay);
     }
 
     async function close() {
@@ -250,6 +263,7 @@
     return {
       ensureContext,
       loadFiles,
+      schedule,
       play,
       close,
       unlockTone: async () => {

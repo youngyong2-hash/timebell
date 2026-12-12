@@ -32,7 +32,7 @@
 <div id="start">
   <button id="btn" type="button">▶ 타종 시작</button>
   <a href="settings.html">⚙ 설정</a>
-  <div class="guide">시작 버튼을 눌러야 소리가 활성화돼요<br>무음 스위치 OFF · 자동 잠금 '안 함' · 충전 연결</div>
+  <div class="guide">시작 버튼을 눌러야 소리가 활성화돼요<br>실험적 백그라운드 모드 · Safari를 종료하면 울리지 않아요<br>무음 스위치 OFF · 충전 연결 권장</div>
   <div id="status" role="status" aria-live="polite"></div>
 </div>
 
@@ -41,6 +41,7 @@
   <div id="next"></div>
   <div id="runStatus"></div>
 </div>
+<audio id="keepAlive" loop preload="auto" playsinline></audio>
 <div id="menu">
   <a href="settings.html">⚙ 설정</a>
   <button id="stop" type="button">■ 종료</button>
@@ -61,7 +62,9 @@ let timer = null;
 let running = false;
 let lastTickAt = 0;
 let lastMinute = -1;
+let configSignature = '';
 const fired = new Set();
+const scheduled = new Map();
 
 function setStatus(message) {
   $('status').textContent = message || '';
@@ -76,6 +79,109 @@ async function requestWakeLock() {
   } catch (e) {
     // Wake Lock은 지원하지 않는 브라우저에서도 타종 자체는 계속 동작합니다.
   }
+}
+
+
+function makeKeepAliveUrl() {
+  // iOS가 미디어 재생으로 인식하도록 아주 낮은 20Hz 신호를 반복합니다.
+  // 일반적인 스피커에서는 사실상 들리지 않지만, 볼륨을 최대로 올리면 미세하게 느껴질 수 있습니다.
+  const sampleRate = 8000;
+  const seconds = 10;
+  const samples = sampleRate * seconds;
+  const buffer = new ArrayBuffer(44 + samples * 2);
+  const view = new DataView(buffer);
+  const writeText = (offset, text) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  writeText(0, 'RIFF');
+  view.setUint32(4, 36 + samples * 2, true);
+  writeText(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, 'data');
+  view.setUint32(40, samples * 2, true);
+  for (let i = 0; i < samples; i++) {
+    const fade = Math.min(1, i / 800, (samples - i) / 800);
+    const value = Math.sin(2 * Math.PI * 20 * i / sampleRate) * 0.0015 * fade;
+    view.setInt16(44 + i * 2, Math.round(value * 32767), true);
+  }
+  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+}
+
+async function startKeepAlive() {
+  const audio = $('keepAlive');
+  if (!audio.src) audio.src = makeKeepAliveUrl();
+  audio.volume = 0.01;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch (e) {}
+  await audio.play();
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: '타종기 실행 중',
+      artist: '화면이 꺼져도 종을 울리기 위해 재생 중',
+      album: 'timebell'
+    });
+    navigator.mediaSession.playbackState = 'playing';
+    navigator.mediaSession.setActionHandler('play', () => audio.play().catch(() => {}));
+    navigator.mediaSession.setActionHandler('pause', () => {
+      // 잠금 화면에서 일시정지하면 백그라운드 유지가 끊길 수 있어 다시 재생합니다.
+      audio.play().catch(() => {});
+    });
+  }
+}
+
+function cancelScheduled() {
+  for (const item of scheduled.values()) item.cancel();
+  scheduled.clear();
+}
+
+function scheduleAhead() {
+  if (!running) return;
+  cancelScheduled();
+  const now = new Date();
+  const horizon = now.getTime() + 24 * 60 * 60 * 1000;
+  let fallbackUsed = false;
+
+  const add = (at, key, id) => {
+    const delay = (at.getTime() - Date.now()) / 1000;
+    if (delay <= 1 || at.getTime() > horizon || scheduled.has(id)) return;
+    try {
+      const result = player.schedule(key, cfg.vol, delay);
+      fallbackUsed = fallbackUsed || result.usedFallback;
+      scheduled.set(id, { at, cancel: result.cancel });
+    } catch (e) {}
+  };
+
+  for (let offset = 0; offset <= 1; offset++) {
+    const date = new Date(now);
+    date.setDate(date.getDate() + offset);
+    for (const event of cfg.events) {
+      if (!event.on || !event.days.includes(date.getDay())) continue;
+      const at = TB.eventDate(now, offset, event.time);
+      add(at, event.bell, `${at.toDateString()}|${event.id}|${event.time}`);
+    }
+  }
+
+  if (cfg.pip.on) {
+    const candidate = new Date(now);
+    candidate.setSeconds(57, 0);
+    if (candidate <= now) candidate.setMinutes(candidate.getMinutes() + 1);
+    while (candidate.getTime() <= horizon) {
+      const boundaryMinute = candidate.getHours() * 60 + candidate.getMinutes() + 1;
+      if (boundaryMinute % cfg.pip.interval === 0) {
+        add(new Date(candidate), 'pip', `${candidate.toDateString()}|pip|${boundaryMinute}`);
+      }
+      candidate.setMinutes(candidate.getMinutes() + 1);
+    }
+  }
+
+  if (fallbackUsed) setStatus('일부 차임 파일을 불러오지 못해 합성음으로 예약했습니다.');
 }
 
 function moveBox() {
@@ -113,7 +219,7 @@ function shouldFire(scheduledAt, nowMs, maxLateMs) {
 }
 
 async function ring(key, firedKey) {
-  if (fired.has(firedKey)) return;
+  if (fired.has(firedKey) || scheduled.has(firedKey)) return;
   fired.add(firedKey);
   try {
     const result = await player.play(key, cfg.vol);
@@ -130,7 +236,13 @@ function tick() {
 
   if (now.getMinutes() !== lastMinute) {
     lastMinute = now.getMinutes();
-    cfg = TB.loadConfig();
+    const loaded = TB.loadConfig();
+    const signature = JSON.stringify(loaded);
+    if (signature !== configSignature) {
+      cfg = loaded;
+      configSignature = signature;
+      if (running) scheduleAhead();
+    }
     moveBox();
     const todayKey = now.toDateString();
     for (const key of fired) if (!key.startsWith(todayKey)) fired.delete(key);
@@ -173,8 +285,10 @@ $('btn').addEventListener('click', async () => {
   try {
     await player.unlockTone();
     const loaded = await player.loadFiles();
+    await startKeepAlive();
     await requestWakeLock();
     cfg = TB.loadConfig();
+    configSignature = JSON.stringify(cfg);
     fired.clear();
     lastTickAt = Date.now() - 3000;
     lastMinute = -1;
@@ -183,6 +297,7 @@ $('btn').addEventListener('click', async () => {
     $('wrap').style.display = 'block';
     moveBox();
     tick();
+    scheduleAhead();
     timer = setInterval(tick, 250);
     if (loaded.failed.length) {
       setStatus('일부 차임 파일을 불러오지 못해 합성음으로 대체합니다.');
@@ -198,6 +313,9 @@ $('btn').addEventListener('click', async () => {
 $('stop').addEventListener('click', async () => {
   running = false;
   clearInterval(timer);
+  cancelScheduled();
+  $('keepAlive').pause();
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
   if (wakeLock) await wakeLock.release().catch(() => {});
   await player.close().catch(() => {});
   location.reload();
@@ -207,11 +325,18 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !running) return;
   await player.ensureContext().catch(() => {});
   await requestWakeLock();
+  cancelScheduled();
   tick();
+  await startKeepAlive().catch(() => setStatus('백그라운드 유지 오디오를 다시 시작하지 못했습니다.'));
+  scheduleAhead();
 });
 
 window.addEventListener('storage', (event) => {
-  if (event.key === TB.KEY) cfg = TB.loadConfig();
+  if (event.key === TB.KEY) {
+    cfg = TB.loadConfig();
+    configSignature = JSON.stringify(cfg);
+    if (running) scheduleAhead();
+  }
 });
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
